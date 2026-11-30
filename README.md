@@ -90,6 +90,19 @@ npm run dev
 
 Ouvrir <http://localhost:3000>.
 
+### Tester sur un téléphone (réseau local)
+
+`next dev` affiche l’adresse réseau au démarrage (par exemple
+`http://192.168.1.71:3000`). Le téléphone doit être sur le même Wi-Fi.
+
+- Ajoutez l’adresse IP du téléphone dans `allowedDevOrigins` (`next.config.mjs`)
+  puis redémarrez `npm run dev` si le rechargement à chaud est bloqué.
+- Ne lancez **jamais** `npm run build` pendant que `npm run dev` tourne : les
+  deux écrivent dans `.next` et le serveur de développement peut renvoyer une
+  page d’erreur.
+- Pour une démonstration stable à plusieurs, utilisez plutôt
+  `npm run build` puis `npm start`.
+
 ### Créer un administrateur sans interaction
 
 ```bash

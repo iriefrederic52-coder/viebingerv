@@ -1,4 +1,4 @@
-const CACHE = "cra-public-v1";
+const CACHE = "cra-public-v2";
 const OFFLINE_URL = "/offline";
 const PRECACHE = [
   OFFLINE_URL,
