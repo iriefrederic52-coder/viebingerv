@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+data/*.sqlite
+data/*.sqlite-*
+data/uploads/*
+!data/uploads/.gitkeep
+!data/uploads/private/.gitkeep
+!data/uploads/public/.gitkeep
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
