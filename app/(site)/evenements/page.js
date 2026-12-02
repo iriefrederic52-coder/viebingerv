@@ -6,8 +6,8 @@ import { listPublishedEvents } from "@/lib/public-data";
 
 export const metadata = { title: "Événements" };
 
-export default function EventsPage() {
-  const events = listPublishedEvents({ upcomingOnly: true, limit: 60 });
+export default async function EventsPage() {
+  const events = await listPublishedEvents({ upcomingOnly: true, limit: 60 });
   return (
     <>
       <PageIntro

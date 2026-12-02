@@ -60,14 +60,16 @@ async function maybeUploadPublicImage(formData, ownerId) {
   return upload.id;
 }
 
-function uniqueSlug(base, currentId = null) {
+async function uniqueSlug(base, currentId = null) {
   const db = getDb();
   let slug = base || `article-${Date.now()}`;
   let attempt = 1;
   for (;;) {
-    const row = db
-      .prepare("SELECT id FROM news WHERE slug = ? AND (? IS NULL OR id <> ?)")
-      .get(slug, currentId, currentId);
+    const row = currentId
+      ? await db
+          .prepare("SELECT id FROM news WHERE slug = ? AND id <> ?")
+          .get(slug, currentId)
+      : await db.prepare("SELECT id FROM news WHERE slug = ?").get(slug);
     if (!row) return slug;
     attempt += 1;
     slug = `${base}-${attempt}`;
@@ -109,18 +111,18 @@ export async function saveMatchAction(formData) {
       max: 2000,
       label: "Les consignes",
     });
-    const db = getDb();
+    const db = await getDb();
     const now = nowIso();
     let id = matchId;
 
     if (matchId) {
-      const existing = db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId);
+      const existing = await db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId);
       if (!existing) throw new ActionError("Ce match n’existe pas.");
-      db.prepare(
+      await db.prepare(
         `UPDATE matches SET competition = ?, home_team = ?, away_team = ?, venue = ?,
            kickoff_at = ?, notes = ?, updated_at = ? WHERE id = ?`,
       ).run(competition, homeTeam, awayTeam, venue, kickoffAt, notes, now, matchId);
-      logAudit({
+      await logAudit({
         actorId: user.id,
         action: "match.update",
         objectType: "match",
@@ -130,13 +132,13 @@ export async function saveMatchAction(formData) {
     }
 
     id = newId();
-    db.prepare(
+    await db.prepare(
       `INSERT INTO matches
        (id, competition, home_team, away_team, venue, kickoff_at, status, notes,
         created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)`,
     ).run(id, competition, homeTeam, awayTeam, venue, kickoffAt, notes, user.id, now, now);
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "match.create",
       objectType: "match",
@@ -155,8 +157,8 @@ export async function publishMatchAction(formData) {
       max: 80,
       label: "La rencontre",
     });
-    const db = getDb();
-    const match = db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId);
+    const db = await getDb();
+    const match = await db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId);
     if (!match) throw new ActionError("Cette rencontre n’existe pas.");
     if (match.status === "published") {
       throw new ActionError("Cette rencontre est déjà publiée.");
@@ -164,7 +166,7 @@ export async function publishMatchAction(formData) {
     if (match.status === "cancelled") {
       throw new ActionError("Cette rencontre est annulée et ne peut plus être publiée.");
     }
-    const designations = db
+    const designations = await db
       .prepare("SELECT * FROM designations WHERE match_id = ?")
       .all(matchId);
     if (!designations.length) {
@@ -173,18 +175,18 @@ export async function publishMatchAction(formData) {
       );
     }
     const now = nowIso();
-    db.prepare(
+    await db.prepare(
       "UPDATE matches SET status = 'published', published_at = ?, updated_at = ? WHERE id = ?",
     ).run(now, now, matchId);
     let notified = 0;
     for (const designation of designations) {
       if (designation.status === "replaced") continue;
-      db.prepare("UPDATE designations SET notified_at = ?, updated_at = ? WHERE id = ?").run(
+      await db.prepare("UPDATE designations SET notified_at = ?, updated_at = ? WHERE id = ?").run(
         now,
         now,
         designation.id,
       );
-      const created = notifyUser({
+      const created = await notifyUser({
         userId: designation.referee_id,
         type: "designation",
         title: "Nouvelle désignation publiée",
@@ -194,7 +196,7 @@ export async function publishMatchAction(formData) {
       });
       if (created) notified += 1;
     }
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "match.publish",
       objectType: "match",
@@ -214,18 +216,18 @@ export async function cancelMatchAction(formData) {
       max: 80,
       label: "La rencontre",
     });
-    const db = getDb();
-    const match = db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId);
+    const db = await getDb();
+    const match = await db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId);
     if (!match) throw new ActionError("Cette rencontre n’existe pas.");
-    db.prepare("UPDATE matches SET status = 'cancelled', updated_at = ? WHERE id = ?").run(
+    await db.prepare("UPDATE matches SET status = 'cancelled', updated_at = ? WHERE id = ?").run(
       nowIso(),
       matchId,
     );
-    const designations = db
+    const designations = await db
       .prepare("SELECT referee_id FROM designations WHERE match_id = ? AND status <> 'replaced'")
       .all(matchId);
     for (const row of designations) {
-      notifyUser({
+      await notifyUser({
         userId: row.referee_id,
         type: "designation",
         title: "Rencontre annulée",
@@ -234,7 +236,7 @@ export async function cancelMatchAction(formData) {
         dedupeKey: `match-cancelled:${matchId}:${row.referee_id}`,
       });
     }
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "match.cancel",
       objectType: "match",
@@ -263,13 +265,13 @@ export async function addDesignationAction(formData) {
       ["central", "assistant"],
       "La fonction",
     );
-    const db = getDb();
-    const match = db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId);
+    const db = await getDb();
+    const match = await db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId);
     if (!match) throw new ActionError("Cette rencontre n’existe pas.");
     if (match.status === "cancelled") {
       throw new ActionError("Cette rencontre est annulée.");
     }
-    const referee = db
+    const referee = await db
       .prepare("SELECT * FROM users WHERE id = ? AND role = 'referee'")
       .get(refereeId);
     if (!referee) throw new ActionError("Cet arbitre est introuvable.");
@@ -278,7 +280,7 @@ export async function addDesignationAction(formData) {
         "Ce compte arbitre n’est pas validé. Un responsable des membres doit d’abord l’activer.",
       );
     }
-    const duplicate = db
+    const duplicate = await db
       .prepare("SELECT id FROM designations WHERE match_id = ? AND referee_id = ?")
       .get(matchId, refereeId);
     if (duplicate) {
@@ -286,14 +288,14 @@ export async function addDesignationAction(formData) {
     }
     const now = nowIso();
     const id = newId();
-    db.prepare(
+    await db.prepare(
       `INSERT INTO designations
        (id, match_id, referee_id, referee_role, status, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`,
     ).run(id, matchId, refereeId, role, user.id, now, now);
     if (match.status === "published") {
-      db.prepare("UPDATE designations SET notified_at = ? WHERE id = ?").run(now, id);
-      notifyUser({
+      await db.prepare("UPDATE designations SET notified_at = ? WHERE id = ?").run(now, id);
+      await notifyUser({
         userId: refereeId,
         type: "designation",
         title: "Nouvelle désignation",
@@ -302,7 +304,7 @@ export async function addDesignationAction(formData) {
         dedupeKey: `designation-published:${id}`,
       });
     }
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "designation.create",
       objectType: "designation",
@@ -322,8 +324,8 @@ export async function removeDesignationAction(formData) {
       max: 80,
       label: "La désignation",
     });
-    const db = getDb();
-    const designation = db
+    const db = await getDb();
+    const designation = await db
       .prepare(
         `SELECT d.*, m.status AS match_status, m.home_team, m.away_team
          FROM designations d JOIN matches m ON m.id = d.match_id
@@ -339,8 +341,8 @@ export async function removeDesignationAction(formData) {
     if (designation.score_id) {
       throw new ActionError("Un score existe pour cette désignation.");
     }
-    db.prepare("DELETE FROM designations WHERE id = ?").run(designationId);
-    logAudit({
+    await db.prepare("DELETE FROM designations WHERE id = ?").run(designationId);
+    await logAudit({
       actorId: user.id,
       action: "designation.remove",
       objectType: "designation",
@@ -364,8 +366,8 @@ export async function replaceDesignationAction(formData) {
       max: 80,
       label: "Le remplaçant",
     });
-    const db = getDb();
-    const designation = db
+    const db = await getDb();
+    const designation = await db
       .prepare(
         `SELECT d.*, m.status AS match_status, m.home_team, m.away_team,
                 m.competition, m.kickoff_at
@@ -385,13 +387,13 @@ export async function replaceDesignationAction(formData) {
     if (designation.referee_id === refereeId) {
       throw new ActionError("Choisissez un autre arbitre que l’arbitre initial.");
     }
-    const referee = db
+    const referee = await db
       .prepare("SELECT * FROM users WHERE id = ? AND role = 'referee'")
       .get(refereeId);
     if (!referee || referee.membership_status !== "active") {
       throw new ActionError("Le remplaçant doit être un arbitre au compte validé.");
     }
-    const duplicate = db
+    const duplicate = await db
       .prepare("SELECT id FROM designations WHERE match_id = ? AND referee_id = ?")
       .get(designation.match_id, refereeId);
     if (duplicate) {
@@ -399,11 +401,11 @@ export async function replaceDesignationAction(formData) {
     }
     const now = nowIso();
     const newDesignationId = newId();
-    transaction(() => {
-      db.prepare(
+    await transaction(async (tx) => {
+      await tx.prepare(
         "UPDATE designations SET status = 'replaced', updated_at = ? WHERE id = ?",
       ).run(now, designationId);
-      db.prepare(
+      await tx.prepare(
         `INSERT INTO designations
          (id, match_id, referee_id, referee_role, status, replacement_for_id,
           notified_at, created_by, created_at, updated_at)
@@ -420,7 +422,7 @@ export async function replaceDesignationAction(formData) {
         now,
       );
     });
-    notifyUser({
+    await notifyUser({
       userId: refereeId,
       type: "designation",
       title: "Remplacement sur une rencontre",
@@ -428,7 +430,7 @@ export async function replaceDesignationAction(formData) {
       link: `/arbitre/designations/${newDesignationId}`,
       dedupeKey: `designation-published:${newDesignationId}`,
     });
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "designation.replace",
       objectType: "designation",
@@ -462,8 +464,8 @@ export async function reviewScoreAction(formData) {
     if (decision === "rejected" && !note) {
       throw new ActionError("Précisez le motif du refus du score.");
     }
-    const db = getDb();
-    const score = db
+    const db = await getDb();
+    const score = await db
       .prepare(
         `SELECT s.*, m.home_team, m.away_team, m.competition
          FROM scores s
@@ -474,11 +476,11 @@ export async function reviewScoreAction(formData) {
       .get(scoreId);
     if (!score) throw new ActionError("Ce score est introuvable.");
     const now = nowIso();
-    db.prepare(
+    await db.prepare(
       `UPDATE scores SET status = ?, reviewed_by = ?, reviewed_at = ?, review_note = ?
        WHERE id = ?`,
     ).run(decision, user.id, now, note, scoreId);
-    notifyUser({
+    await notifyUser({
       userId: score.referee_id,
       type: "score",
       title: decision === "approved" ? "Score validé" : "Score refusé",
@@ -489,7 +491,7 @@ export async function reviewScoreAction(formData) {
       link: "/arbitre/historique",
       dedupeKey: `score-reviewed:${scoreId}:${decision}:${now}`,
     });
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: decision === "approved" ? "score.approve" : "score.reject",
       objectType: "score",
@@ -525,8 +527,8 @@ export async function reviewApplicationAction(formData) {
     if (decision === "rejected" && !note) {
       throw new ActionError("Indiquez un motif pour informer le candidat.");
     }
-    const db = getDb();
-    const application = db
+    const db = await getDb();
+    const application = await db
       .prepare(
         `SELECT a.*, u.first_name, u.last_name
          FROM applications a JOIN users u ON u.id = a.user_id
@@ -534,7 +536,7 @@ export async function reviewApplicationAction(formData) {
       )
       .get(applicationId);
     if (!application) throw new ActionError("Cette candidature est introuvable.");
-    db.prepare(
+    await db.prepare(
       `UPDATE applications SET status = ?, review_note = ?, reviewed_by = ?, updated_at = ?
        WHERE id = ?`,
     ).run(decision, note, user.id, nowIso(), applicationId);
@@ -543,7 +545,7 @@ export async function reviewApplicationAction(formData) {
       rejected: "Candidature refusée",
       pending: "Candidature remise en instruction",
     };
-    notifyUser({
+    await notifyUser({
       userId: application.user_id,
       type: "application",
       title: labels[decision],
@@ -556,7 +558,7 @@ export async function reviewApplicationAction(formData) {
       link: "/candidat/dossier",
       dedupeKey: `application-review:${applicationId}:${decision}:${Date.now()}`,
     });
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: `application.${decision}`,
       objectType: "application",
@@ -578,8 +580,8 @@ export async function updateMemberAction(formData) {
       max: 80,
       label: "Le compte",
     });
-    const db = getDb();
-    const target = db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
+    const db = await getDb();
+    const target = await db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
     if (!target) throw new ActionError("Ce compte est introuvable.");
     if (target.role !== "referee") {
       throw new ActionError(
@@ -622,7 +624,7 @@ export async function updateMemberAction(formData) {
         "Pour valider un compte arbitre, attribuez une fonction et un grade. La fonction et le grade relèvent de la CRA.",
       );
     }
-    db.prepare(
+    await db.prepare(
       `UPDATE users SET membership_status = ?, referee_function = ?, grade = ?,
          grade_note = ?, updated_at = ? WHERE id = ?`,
     ).run(
@@ -634,7 +636,7 @@ export async function updateMemberAction(formData) {
       userId,
     );
     if (membershipStatus !== target.membership_status) {
-      notifyUser({
+      await notifyUser({
         userId,
         type: "account",
         title:
@@ -653,7 +655,7 @@ export async function updateMemberAction(formData) {
         dedupeKey: `membership:${userId}:${membershipStatus}:${Date.now()}`,
       });
     }
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "member.update",
       objectType: "user",
@@ -680,14 +682,14 @@ export async function setAdminRoleAction(formData) {
       ["super_admin", "designations", "communication", "members"],
       "Le rôle administratif",
     );
-    const db = getDb();
-    const target = db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
+    const db = await getDb();
+    const target = await db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
     if (!target) throw new ActionError("Ce compte est introuvable.");
-    db.prepare(
+    await db.prepare(
       `UPDATE users SET role = 'admin', admin_role = ?, membership_status = 'active',
          updated_at = ? WHERE id = ?`,
     ).run(adminRole, nowIso(), userId);
-    notifyUser({
+    await notifyUser({
       userId,
       type: "account",
       title: "Accès administratif accordé",
@@ -695,7 +697,7 @@ export async function setAdminRoleAction(formData) {
       link: "/admin",
       dedupeKey: `admin-role:${userId}:${adminRole}:${Date.now()}`,
     });
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "admin.role_update",
       objectType: "user",
@@ -730,15 +732,15 @@ export async function saveNewsAction(formData) {
     });
     const tag = optionalText(formData.get("tag"), { max: 60, label: "L’étiquette" });
     const status = statusChoice(formData.get("status"), ["draft", "published"]);
-    const db = getDb();
+    const db = await getDb();
     const now = nowIso();
     const imageId = await maybeUploadPublicImage(formData, user.id);
     if (id) {
-      const existing = db.prepare("SELECT * FROM news WHERE id = ?").get(id);
+      const existing = await db.prepare("SELECT * FROM news WHERE id = ?").get(id);
       if (!existing) throw new ActionError("Cet article est introuvable.");
       const publishedAt =
         status === "published" ? existing.published_at || now : existing.published_at;
-      db.prepare(
+      await db.prepare(
         `UPDATE news SET title = ?, excerpt = ?, body = ?, tag = ?, status = ?,
            published_at = ?, image_id = ?, updated_at = ? WHERE id = ?`,
       ).run(
@@ -752,7 +754,7 @@ export async function saveNewsAction(formData) {
         now,
         id,
       );
-      logAudit({
+      await logAudit({
         actorId: user.id,
         action: "news.update",
         objectType: "news",
@@ -761,7 +763,7 @@ export async function saveNewsAction(formData) {
       });
       return "L’actualité a été mise à jour.";
     }
-    const slug = uniqueSlug(
+    const slug = await uniqueSlug(
       title
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
@@ -771,7 +773,7 @@ export async function saveNewsAction(formData) {
         .slice(0, 80),
     );
     const newsId = newId();
-    db.prepare(
+    await db.prepare(
       `INSERT INTO news
        (id, title, slug, excerpt, body, tag, image_id, status, published_at,
         created_by, created_at, updated_at)
@@ -790,7 +792,7 @@ export async function saveNewsAction(formData) {
       now,
       now,
     );
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "news.create",
       objectType: "news",
@@ -824,16 +826,16 @@ export async function saveEventAction(formData) {
     });
     const type = optionalText(formData.get("type"), { max: 60, label: "Le type" });
     const status = statusChoice(formData.get("status"), ["draft", "published"]);
-    const db = getDb();
+    const db = await getDb();
     const now = nowIso();
     if (id) {
-      const existing = db.prepare("SELECT * FROM events WHERE id = ?").get(id);
+      const existing = await db.prepare("SELECT * FROM events WHERE id = ?").get(id);
       if (!existing) throw new ActionError("Cet événement est introuvable.");
-      db.prepare(
+      await db.prepare(
         `UPDATE events SET title = ?, description = ?, starts_at = ?, location = ?,
            type = ?, status = ?, updated_at = ? WHERE id = ?`,
       ).run(title, description, startsAt, location, type, status, now, id);
-      logAudit({
+      await logAudit({
         actorId: user.id,
         action: "event.update",
         objectType: "event",
@@ -843,12 +845,12 @@ export async function saveEventAction(formData) {
       return "L’événement a été mis à jour.";
     }
     const eventId = newId();
-    db.prepare(
+    await db.prepare(
       `INSERT INTO events
        (id, title, description, starts_at, location, type, status, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(eventId, title, description, startsAt, location, type, status, user.id, now, now);
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "event.create",
       objectType: "event",
@@ -875,17 +877,17 @@ export async function saveGalleryAction(formData) {
       label: "La légende",
     });
     const status = statusChoice(formData.get("status"), ["draft", "published"]);
-    const db = getDb();
+    const db = await getDb();
     const now = nowIso();
     const imageId = await maybeUploadPublicImage(formData, user.id);
     if (id) {
-      const existing = db.prepare("SELECT * FROM gallery_items WHERE id = ?").get(id);
+      const existing = await db.prepare("SELECT * FROM gallery_items WHERE id = ?").get(id);
       if (!existing) throw new ActionError("Cette photo est introuvable.");
-      db.prepare(
+      await db.prepare(
         `UPDATE gallery_items SET title = ?, caption = ?, document_id = ?, status = ?,
            updated_at = ? WHERE id = ?`,
       ).run(title, caption, imageId || existing.document_id, status, now, id);
-      logAudit({
+      await logAudit({
         actorId: user.id,
         action: "gallery.update",
         objectType: "gallery_item",
@@ -898,12 +900,12 @@ export async function saveGalleryAction(formData) {
       throw new ActionError("Choisissez une image JPEG ou PNG pour la galerie.");
     }
     const galleryId = newId();
-    db.prepare(
+    await db.prepare(
       `INSERT INTO gallery_items
        (id, title, caption, document_id, status, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(galleryId, title, caption, imageId, status, user.id, now, now);
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "gallery.create",
       objectType: "gallery_item",
@@ -929,17 +931,17 @@ export async function savePartnerAction(formData) {
     });
     const website = safeWebsite(formData.get("website"));
     const status = statusChoice(formData.get("status"), ["draft", "published"]);
-    const db = getDb();
+    const db = await getDb();
     const now = nowIso();
     const logoId = await maybeUploadPublicImage(formData, user.id);
     if (id) {
-      const existing = db.prepare("SELECT * FROM partners WHERE id = ?").get(id);
+      const existing = await db.prepare("SELECT * FROM partners WHERE id = ?").get(id);
       if (!existing) throw new ActionError("Ce partenaire est introuvable.");
-      db.prepare(
+      await db.prepare(
         `UPDATE partners SET name = ?, description = ?, website = ?, logo_id = ?,
            status = ?, updated_at = ? WHERE id = ?`,
       ).run(name, description, website, logoId || existing.logo_id, status, now, id);
-      logAudit({
+      await logAudit({
         actorId: user.id,
         action: "partner.update",
         objectType: "partner",
@@ -949,12 +951,12 @@ export async function savePartnerAction(formData) {
       return "Le partenaire a été mis à jour.";
     }
     const partnerId = newId();
-    db.prepare(
+    await db.prepare(
       `INSERT INTO partners
        (id, name, description, website, logo_id, status, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(partnerId, name, description, website, logoId, status, user.id, now, now);
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "partner.create",
       objectType: "partner",
@@ -987,18 +989,18 @@ export async function saveAnnouncementAction(formData) {
       "Le public",
     );
     const status = statusChoice(formData.get("status"), ["draft", "published"]);
-    const db = getDb();
+    const db = await getDb();
     const now = nowIso();
     if (id) {
-      const existing = db.prepare("SELECT * FROM announcements WHERE id = ?").get(id);
+      const existing = await db.prepare("SELECT * FROM announcements WHERE id = ?").get(id);
       if (!existing) throw new ActionError("Cette annonce est introuvable.");
       const publishedAt =
         status === "published" ? existing.published_at || now : existing.published_at;
-      db.prepare(
+      await db.prepare(
         `UPDATE announcements SET title = ?, body = ?, audience = ?, status = ?,
            published_at = ?, updated_at = ? WHERE id = ?`,
       ).run(title, body, audience, status, publishedAt, now, id);
-      logAudit({
+      await logAudit({
         actorId: user.id,
         action: "announcement.update",
         objectType: "announcement",
@@ -1008,7 +1010,7 @@ export async function saveAnnouncementAction(formData) {
       return "L’annonce a été mise à jour.";
     }
     const announcementId = newId();
-    db.prepare(
+    await db.prepare(
       `INSERT INTO announcements
        (id, title, body, audience, status, published_at, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -1023,7 +1025,7 @@ export async function saveAnnouncementAction(formData) {
       now,
       now,
     );
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "announcement.create",
       objectType: "announcement",
@@ -1053,19 +1055,19 @@ export async function setContentStatusAction(formData) {
     const id = text(formData.get("id"), { min: 8, max: 80, label: "Le contenu" });
     const status = choice(formData.get("status"), ["draft", "published"], "Le statut");
     const config = CONTENT_TABLES[type];
-    const db = getDb();
+    const db = await getDb();
     if (config.publishedColumn) {
-      db.prepare(
+      await db.prepare(
         `UPDATE ${config.table} SET status = ?, published_at = CASE
            WHEN ? = 'published' THEN COALESCE(published_at, ?)
            ELSE published_at END, updated_at = ? WHERE id = ?`,
       ).run(status, status, nowIso(), nowIso(), id);
     } else {
-      db.prepare(
+      await db.prepare(
         `UPDATE ${config.table} SET status = ?, updated_at = ? WHERE id = ?`,
       ).run(status, nowIso(), id);
     }
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: `${type}.status`,
       objectType: type,
@@ -1087,8 +1089,8 @@ export async function deleteContentAction(formData) {
     );
     const id = text(formData.get("id"), { min: 8, max: 80, label: "Le contenu" });
     const config = CONTENT_TABLES[type];
-    getDb().prepare(`DELETE FROM ${config.table} WHERE id = ?`).run(id);
-    logAudit({
+    await getDb().prepare(`DELETE FROM ${config.table} WHERE id = ?`).run(id);
+    await logAudit({
       actorId: user.id,
       action: `${type}.delete`,
       objectType: type,
@@ -1114,10 +1116,10 @@ export async function updateContactStatusAction(formData) {
       ["new", "read", "archived"],
       "Le statut",
     );
-    getDb()
+    await getDb()
       .prepare("UPDATE contact_messages SET status = ? WHERE id = ?")
       .run(status, id);
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "contact.status",
       objectType: "contact_message",
@@ -1139,7 +1141,7 @@ export async function broadcastAnnouncementAction(formData) {
       max: 80,
       label: "L’annonce",
     });
-    const announcement = getDb()
+    const announcement = await getDb()
       .prepare("SELECT * FROM announcements WHERE id = ?")
       .get(announcementId);
     if (!announcement) throw new ActionError("Cette annonce est introuvable.");
@@ -1152,13 +1154,13 @@ export async function broadcastAnnouncementAction(formData) {
     } else {
       clauses.push("role IN ('referee', 'candidate')");
     }
-    const users = getDb()
+    const users = await getDb()
       .prepare(`SELECT id FROM users WHERE ${clauses.join(" AND ")}`)
       .all(...params);
     let sent = 0;
     for (const person of users) {
       if (
-        notifyUser({
+        await notifyUser({
           userId: person.id,
           type: "system",
           title: "Nouvelle annonce de la CRA",
@@ -1170,14 +1172,14 @@ export async function broadcastAnnouncementAction(formData) {
         sent += 1;
       }
     }
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "announcement.notify",
       objectType: "announcement",
       objectId: announcementId,
       details: { sent },
     });
-    notifyAdmins({
+    await notifyAdmins({
       adminRoles: ["super_admin"],
       type: "system",
       title: "Annonce diffusée",

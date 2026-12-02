@@ -6,8 +6,8 @@ import { listPublishedPartners } from "@/lib/public-data";
 
 export const metadata = { title: "Partenaires" };
 
-export default function PartnersPage() {
-  const partners = listPublishedPartners();
+export default async function PartnersPage() {
+  const partners = await listPublishedPartners();
   return (
     <>
       <PageIntro

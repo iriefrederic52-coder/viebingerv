@@ -28,7 +28,7 @@ export default async function AdminDesignationsPage({ searchParams }) {
   const status = FILTERS.some((item) => item.key === params.statut)
     ? params.statut
     : "";
-  const matches = listAdminMatches(status || null);
+  const matches = await listAdminMatches(status || null);
   const writable = can(user, "designations:write");
 
   return (

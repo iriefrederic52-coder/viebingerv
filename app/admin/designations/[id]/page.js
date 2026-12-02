@@ -27,10 +27,10 @@ export default async function AdminDesignationDetailPage({ params, searchParams 
   const { id } = await params;
   const query = await searchParams;
   const { success, error } = noticeFromSearchParams(query);
-  const data = getAdminMatch(id);
+  const data = await getAdminMatch(id);
   if (!data) notFound();
   const { match, designations } = data;
-  const referees = listActiveReferees();
+  const referees = await listActiveReferees();
   const designatedIds = new Set(designations.map((item) => item.referee_id));
   const availableReferees = referees.filter((referee) => !designatedIds.has(referee.id));
   const writable = can(user, "designations:write");

@@ -6,8 +6,8 @@ import { listPublishedNews } from "@/lib/public-data";
 
 export const metadata = { title: "Actualités" };
 
-export default function NewsPage() {
-  const news = listPublishedNews(50);
+export default async function NewsPage() {
+  const news = await listPublishedNews(50);
   return (
     <>
       <PageIntro

@@ -59,9 +59,11 @@ protégée par des rôles et des permissions vérifiés côté serveur.
 ## 2. Pile technique
 
 - **Next.js 16** (App Router, Server Actions) et **React 19**.
-- **Node.js ≥ 22.5** (testé avec Node 24) et `node:sqlite` (`DatabaseSync`).
+- **Node.js ≥ 22.5** (testé avec Node 24).
+- **PostgreSQL** hébergé sur **Supabase**, accédé avec `pg` (pooler port 6543).
+- **Supabase Storage** pour les pièces jointes privées et les images publiques.
 - **ESLint 9** avec `eslint-config-next` (core-web-vitals).
-- Aucun service externe obligatoire : la base et les fichiers restent sur le serveur.
+- **Vercel** pour l’hébergement (ou tout hôte Node compatible).
 - PWA native (manifeste + service worker), sans framework supplémentaire.
 
 Décisions d’architecture détaillées : [`docs/architecture.md`](docs/architecture.md).
@@ -70,15 +72,26 @@ Décisions d’architecture détaillées : [`docs/architecture.md`](docs/archite
 
 ## 3. Installation
 
+### 3.1 Préparer Supabase
+
+1. Créer un projet sur <https://supabase.com>.
+2. Dans **Storage**, créer un bucket **privé** nommé `documents`.
+3. Dans **Project Settings > Database**, copier la chaîne du pooler
+   **Transaction** (port `6543`) et l’ajouter à `SUPABASE_DB_URL`.
+4. Dans **Project Settings > API**, copier l’URL du projet et la clé
+   `service_role` (serveur uniquement, ne jamais exposer au navigateur).
+
+### 3.2 Lancer l’application
+
 ```bash
 # 1. Dépendances
 npm install
 
-# 2. (facultatif) configuration locale
+# 2. Configuration locale
 copy .env.example .env.local      # Windows
 # cp .env.example .env.local      # macOS / Linux
 
-# 3. Initialiser la base et vérifier le schéma
+# 3. Créer les 19 tables PostgreSQL (opération idempotente)
 npm run db:migrate
 
 # 4. Créer le premier super-administrateur (aucun compte par défaut)
@@ -89,6 +102,11 @@ npm run dev
 ```
 
 Ouvrir <http://localhost:3000>.
+
+En développement, si `NEXT_PUBLIC_SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY`
+ne sont pas définis, les fichiers sont écrits dans `data/uploads/` (stockage local
+de secours). En production, Supabase Storage est requis : le disque de Vercel
+n’est pas persistant.
 
 ### Tester sur un téléphone (réseau local)
 
@@ -120,29 +138,51 @@ L’option `--force` réinitialise le mot de passe et le rôle d’un compte exi
 > Aucun compte administrateur, aucun mot de passe et aucune donnée de démonstration
 > ne sont créés automatiquement par l’application.
 
+### Déploiement sur Vercel
+
+1. Importer le dépôt dans Vercel (framework détecté : Next.js).
+2. Ajouter dans **Settings > Environment Variables** : `SUPABASE_DB_URL`,
+   `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`
+   et `CRON_SECRET`.
+3. Déployer, puis exécuter **une seule fois** `npm run db:migrate` et
+   `npm run admin:create` depuis un poste local avec les variables Supabase
+   (ou via un job ponctuel).
+4. Planifier les rappels J-3 : Vercel Cron appelle
+   `POST /api/tasks/reminders` avec `Authorization: Bearer $CRON_SECRET`.
+
+Le service worker ne met jamais en cache les réponses `/api/` ni les pages
+authentifiées. Le stockage des fichiers passe par Supabase Storage.
+
 ---
 
 ## 4. Configuration
 
 | Variable | Rôle | Défaut |
 | --- | --- | --- |
-| `CRA_DB_PATH` | Chemin du fichier SQLite | `./data/cra.sqlite` |
-| `CRA_UPLOAD_DIR` | Répertoire des fichiers téléversés | `./data/uploads` |
+| `SUPABASE_DB_URL` | Chaîne PostgreSQL du pooler Supabase (port 6543) | obligatoire |
+| `NEXT_PUBLIC_SUPABASE_URL` | URL du projet Supabase | obligatoire en production |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clé serveur pour Storage (jamais publique) | obligatoire en production |
+| `SUPABASE_STORAGE_BUCKET` | Bucket privé de stockage | `documents` |
+| `PG_POOL_MAX` | Connexions PostgreSQL par instance | `3` |
 | `CRON_SECRET` | Secret du point d’entrée des rappels | non défini |
+| `CRA_UPLOAD_DIR` | Stockage local de secours (développement) | `./data/uploads` |
 | `EMAIL_PROVIDER_API_KEY` | Réservé à une future intégration e-mail | non utilisé |
 | `SMS_PROVIDER_API_KEY` | Réservé à une future intégration SMS | non utilisé |
 
+`DATABASE_URL` et `CRA_DATABASE_URL` sont acceptés comme alias de `SUPABASE_DB_URL`.
 Le fichier `.env.example` sert de modèle. Les secrets ne doivent jamais être commités.
 
 ---
 
 ## 5. Base de données et migrations
 
-- Le schéma est créé de façon **idempotente** au premier accès (`CREATE TABLE IF NOT EXISTS`).
-- `npm run db:migrate` initialise la base et affiche les tables présentes.
-- Il n’existe pas encore de migrations versionnées : toute évolution structurelle doit être
-  ajoutée au schéma de `lib/db.js` avec une stratégie de reprise pour les bases existantes.
-- Sauvegarde : copier le fichier SQLite **et** le répertoire des téléversements.
+- Le schéma PostgreSQL complet se trouve dans `db/schema.sql` (19 tables, index et
+  contraintes).
+- `npm run db:migrate` applique le schéma de façon **idempotente** (`IF NOT EXISTS`) et
+  affiche les tables présentes.
+- Une fois le schéma appliqué, les évolutions structurelles doivent être ajoutées au fichier
+  avec une stratégie de reprise pour les bases existantes.
+- Sauvegarde : utiliser les sauvegardes Supabase (base + bucket `documents`).
 
 Tables principales : `users`, `sessions`, `login_attempts`, `documents`, `applications`,
 `referee_availability`, `matches`, `designations`, `scores`, `notifications`,
@@ -169,8 +209,18 @@ curl -X POST http://localhost:3000/api/tasks/reminders \
 La route accepte aussi `GET` (pratique pour un planificateur) et l’en-tête
 `x-cron-secret`. Sans `CRON_SECRET`, elle répond `503` et ne fait rien.
 
-Planification possible : cron système, Planificateur de tâches Windows, service
-d’hébergement, etc. Aucun planificateur n’est inclus dans l’application.
+Planification possible : **Vercel Cron** (voir `vercel.json`), cron système,
+Planificateur de tâches Windows, service d’hébergement, etc. Exemple de cron Vercel :
+
+```json
+{
+  "crons": [
+    { "path": "/api/tasks/reminders", "schedule": "0 6 * * *" }
+  ]
+}
+```
+
+La route lit aussi l’en-tête `Authorization: Bearer $CRON_SECRET` envoyé par Vercel Cron.
 
 ---
 
@@ -202,8 +252,8 @@ brancher un adaptateur sur `notifyUser()` / `notifyAdmins()` dans `lib/notificat
   `requireUser`, `requireReferee`, `requireCandidate`, `requireAdmin(permission)` ou `can()`.
 - Un utilisateur n’accède qu’à ses propres données ; les documents privés passent par
   `/api/documents/[id]` avec contrôle du propriétaire ou de la permission administrative.
-- Téléversements : taille maximale 5 Mo, type vérifié par signature binaire (PDF/JPEG/PNG),
-  stockage privé hors du dossier public.
+- Téléversements : taille maximale 4 Mo, type vérifié par signature binaire (PDF/JPEG/PNG),
+  stockage privé Supabase (bucket `documents`) hors du dossier public.
 - Les scores ne sont publics qu’après approbation ; les brouillons et documents privés ne
   sont jamais mis en cache par le service worker.
 - Limitation des tentatives de connexion (8 échecs / 15 minutes par adresse).
@@ -220,8 +270,9 @@ npm run build   # build de production Next.js + vérification des types
 npm start       # serveur de production après le build
 ```
 
-Le lint, les tests et le build ont été exécutés avec succès. Node émet un avertissement
-expérimental pour `node:sqlite` : il est attendu et sans impact fonctionnel.
+Le lint, les tests et le build ont été exécutés avec succès. Un parcours complet
+(inscription, validation arbitre, désignation, confirmation, score, approbation, publication,
+candidature, messagerie, contact) a été vérifié de bout en bout sur PostgreSQL.
 
 ---
 
@@ -229,10 +280,10 @@ expérimental pour `node:sqlite` : il est attendu et sans impact fonctionnel.
 
 - Aucun envoi réel d’e-mail ou de SMS (interface et documentation fournies).
 - Pas de réinitialisation de mot de passe par e-mail : un administrateur doit intervenir.
-- SQLite convient à un déploiement unique ; pour plusieurs instances, prévoir une base
-  partagée et un stockage de fichiers commun.
+- Vercel ne conservant pas les fichiers, Supabase Storage est obligatoire en production
+  (stockage local uniquement en développement).
 - Pas d’antivirus sur les fichiers téléversés ; validation de type et de taille seulement.
-- Les fichiers supprimés (actualité, galerie, partenaire) peuvent rester sur disque.
+- La suppression d’une image de contenu ne supprime pas toujours l’objet du bucket.
 - Pas de génération de miniatures ni d’optimisation d’images.
 - Pas de migrations versionnées ni de restauration automatisée.
 - Les textes institutionnels, contacts, membres, compétitions et calendrier doivent être

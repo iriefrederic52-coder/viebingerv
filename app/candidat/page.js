@@ -12,17 +12,17 @@ export const metadata = { title: "Mon espace candidat" };
 export default async function CandidateDashboard() {
   const user = await requireCandidate();
   const db = getDb();
-  const application = db
+  const application = await db
     .prepare("SELECT * FROM applications WHERE user_id = ?")
     .get(user.id);
-  const unreadMessages = db
+  const unreadMessages = await db
     .prepare(
       `SELECT COUNT(*) AS count FROM messages m
        JOIN conversations c ON c.id = m.conversation_id
        WHERE c.user_id = ? AND m.sender_id <> ? AND m.read_by_user_at IS NULL`,
     )
     .get(user.id, user.id);
-  const announcements = db
+  const announcements = await db
     .prepare(
       `SELECT * FROM announcements
        WHERE status = 'published' AND audience IN ('all', 'candidates')

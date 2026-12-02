@@ -5,8 +5,8 @@ import { listApprovedResults } from "@/lib/public-data";
 
 export const metadata = { title: "Résultats" };
 
-export default function ResultsPage() {
-  const results = listApprovedResults();
+export default async function ResultsPage() {
+  const results = await listApprovedResults();
   return (
     <>
       <PageIntro

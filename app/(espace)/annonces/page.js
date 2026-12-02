@@ -12,7 +12,7 @@ export default async function AnnouncementsPage() {
     user.role === "admin" ? ["all", "referees", "candidates"] :
     user.role === "referee" ? ["all", "referees"] : ["all", "candidates"];
   const placeholders = audience.map(() => "?").join(",");
-  const announcements = getDb()
+  const announcements = await getDb()
     .prepare(
       `SELECT * FROM announcements
        WHERE status = 'published' AND audience IN (${placeholders})

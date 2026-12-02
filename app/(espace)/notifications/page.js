@@ -14,7 +14,7 @@ export default async function NotificationsPage({ searchParams }) {
   const user = await requireUser();
   const params = await searchParams;
   const { success, error } = noticeFromSearchParams(params);
-  const notifications = listNotifications(user.id);
+  const notifications = await listNotifications(user.id);
   const csrf = user.csrf_token;
 
   return (

@@ -11,8 +11,8 @@ export const metadata = { title: "Mes désignations" };
 
 export default async function RefereeDesignationsPage() {
   const user = await requireReferee();
-  const upcoming = upcomingDesignations(user.id);
-  const past = pastDesignations(user.id, 20);
+  const upcoming = await upcomingDesignations(user.id);
+  const past = await pastDesignations(user.id, 20);
 
   return (
     <>

@@ -67,7 +67,7 @@ function parseDetails(value) {
 
 export default async function AdminAuditPage() {
   await requireAdmin("audit:read");
-  const entries = listAudit(300);
+  const entries = await listAudit(300);
 
   return (
     <>

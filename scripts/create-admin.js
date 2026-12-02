@@ -22,6 +22,11 @@ import {
 } from "../lib/validation.js";
 
 try {
+  process.loadEnvFile?.(".env.local");
+} catch {
+  // Pas de .env.local : on tente .env.
+}
+try {
   process.loadEnvFile?.();
 } catch {
   // Pas de .env : valeurs par défaut.
@@ -85,8 +90,8 @@ async function main() {
     const cleanLastName = validateName(lastName, { max: 80, label: "Le nom" });
 
     const db = getDb();
-    const existing = db
-      .prepare("SELECT id, role FROM users WHERE email = ? COLLATE NOCASE")
+    const existing = await db
+      .prepare("SELECT id, role FROM users WHERE lower(email) = lower(?)")
       .get(cleanEmail);
     const now = nowIso();
 
@@ -96,7 +101,7 @@ async function main() {
           "Un compte existe déjà avec cette adresse. Utilisez --force pour réinitialiser son mot de passe et son rôle.",
         );
       }
-      db.prepare(
+      await db.prepare(
         `UPDATE users SET password_hash = ?, first_name = ?, last_name = ?,
            role = 'admin', admin_role = ?, membership_status = 'active',
            updated_at = ? WHERE id = ?`,
@@ -108,15 +113,15 @@ async function main() {
         now,
         existing.id,
       );
-      db.prepare("DELETE FROM sessions WHERE user_id = ?").run(existing.id);
-      db.prepare(
+      await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(existing.id);
+      await db.prepare(
         `INSERT INTO audit_logs (actor_id, action, object_type, object_id, details, created_at)
          VALUES (?, 'admin.bootstrap', 'user', ?, ?, ?)`,
       ).run(existing.id, existing.id, JSON.stringify({ adminRole, mode: "update" }), now);
       console.log(`Compte administrateur mis à jour : ${cleanEmail} (${adminRole}).`);
     } else {
       const id = newId();
-      db.prepare(
+      await db.prepare(
         `INSERT INTO users
          (id, email, password_hash, first_name, last_name, phone, role, admin_role,
           membership_status, created_at, updated_at)
@@ -131,7 +136,7 @@ async function main() {
         now,
         now,
       );
-      db.prepare(
+      await db.prepare(
         `INSERT INTO audit_logs (actor_id, action, object_type, object_id, details, created_at)
          VALUES (?, 'admin.bootstrap', 'user', ?, ?, ?)`,
       ).run(id, id, JSON.stringify({ adminRole, mode: "create" }), now);
@@ -139,12 +144,12 @@ async function main() {
     }
   } finally {
     rl.close();
-    closeDb();
+    await closeDb();
   }
 }
 
-main().catch((error) => {
+main().catch(async (error) => {
   console.error(`Erreur : ${error.message}`);
-  closeDb();
+  await closeDb();
   process.exitCode = 1;
 });

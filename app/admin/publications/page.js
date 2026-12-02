@@ -450,11 +450,11 @@ export default async function AdminPublicationsPage({ searchParams }) {
   const writable = can(user, "publications:write");
   const returnPath = `/admin/publications?tab=${tab}`;
 
-  const news = tab === "actualites" ? listAdminNews() : [];
-  const events = tab === "evenements" ? listAdminEvents() : [];
-  const gallery = tab === "galerie" ? listAdminGallery() : [];
-  const partners = tab === "partenaires" ? listAdminPartners() : [];
-  const announcements = tab === "annonces" ? listAdminAnnouncements() : [];
+  const news = tab === "actualites" ? await listAdminNews() : [];
+  const events = tab === "evenements" ? await listAdminEvents() : [];
+  const gallery = tab === "galerie" ? await listAdminGallery() : [];
+  const partners = tab === "partenaires" ? await listAdminPartners() : [];
+  const announcements = tab === "annonces" ? await listAdminAnnouncements() : [];
 
   const editing =
     (tab === "actualites" && news.find((item) => item.id === edit)) ||

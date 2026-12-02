@@ -17,7 +17,7 @@ export default async function AvailabilityPage({ searchParams }) {
   const { success, error } = noticeFromSearchParams(params);
   const today = dayInAbidjan();
   const minDay = addDaysToDay(today, 7);
-  const records = refereeAvailability(user.id, today);
+  const records = await refereeAvailability(user.id, today);
   const available = records.filter((item) => item.status === "available").length;
   const unavailable = records.filter((item) => item.status === "unavailable").length;
 

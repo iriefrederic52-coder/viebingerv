@@ -3,7 +3,7 @@ import { navigationFor, mobileTabsFor } from "@/lib/nav";
 import { unreadCount } from "@/lib/notifications";
 
 export default async function SpaceLayout({ user, children }) {
-  const unread = unreadCount(user.id);
+  const unread = await unreadCount(user.id);
   return (
     <DashboardShell
       user={user}

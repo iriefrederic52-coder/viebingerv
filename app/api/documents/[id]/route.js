@@ -27,7 +27,7 @@ export async function GET(_request, { params }) {
   const { id } = await params;
   if (!UUID.test(id)) return notFound();
 
-  const document = getDocument(id);
+  const document = await getDocument(id);
   if (!document) return notFound();
 
   if (document.visibility !== "public") {

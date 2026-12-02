@@ -18,11 +18,11 @@ export default async function CandidateApplicationPage({ searchParams }) {
   const params = await searchParams;
   const { success, error } = noticeFromSearchParams(params);
   const db = getDb();
-  const application = db
+  const application = await db
     .prepare("SELECT * FROM applications WHERE user_id = ?")
     .get(user.id);
   const document = application?.document_id
-    ? db.prepare("SELECT * FROM documents WHERE id = ?").get(application.document_id)
+    ? await db.prepare("SELECT * FROM documents WHERE id = ?").get(application.document_id)
     : null;
   const locked = application?.status === "accepted";
 

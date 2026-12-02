@@ -7,13 +7,18 @@ import { createReminders } from "../lib/notifications.js";
 import { closeDb } from "../lib/db.js";
 
 try {
+  process.loadEnvFile?.(".env.local");
+} catch {
+  // Pas de .env.local : on tente .env.
+}
+try {
   process.loadEnvFile?.();
 } catch {
   // Pas de .env : valeurs par défaut.
 }
 
 try {
-  const result = createReminders();
+  const result = await createReminders();
   console.log(
     `Rappels traités : ${result.inspected} désignation(s) inspectée(s), ${result.created} rappel(s) créé(s).`,
   );
@@ -24,5 +29,5 @@ try {
   console.error(`Erreur lors de la création des rappels : ${error.message}`);
   process.exitCode = 1;
 } finally {
-  closeDb();
+  await closeDb();
 }

@@ -29,7 +29,7 @@ export default async function AdminScoresPage({ searchParams }) {
   const status = FILTERS.some((item) => item.key === params.statut)
     ? params.statut
     : "";
-  const scores = listAdminScores(status || null);
+  const scores = await listAdminScores(status || null);
   const reviewable = can(user, "scores:review");
 
   return (

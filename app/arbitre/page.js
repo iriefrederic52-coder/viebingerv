@@ -12,9 +12,9 @@ export const metadata = { title: "Espace arbitre" };
 
 export default async function RefereeDashboard() {
   const user = await requireReferee();
-  const designations = upcomingDesignations(user.id, 5);
-  const unread = refereeUnread(user.id);
-  const announcements = getDb()
+  const designations = await upcomingDesignations(user.id, 5);
+  const unread = await refereeUnread(user.id);
+  const announcements = await getDb()
     .prepare(
       `SELECT * FROM announcements
        WHERE status = 'published' AND audience IN ('all', 'referees')

@@ -11,7 +11,7 @@ export const metadata = { title: "Historique" };
 
 export default async function HistoryPage() {
   const user = await requireReferee();
-  const designations = pastDesignations(user.id, 100);
+  const designations = await pastDesignations(user.id, 100);
   const approved = designations.filter((item) => item.score_status === "approved").length;
   const pending = designations.filter((item) => item.score_status === "pending").length;
 

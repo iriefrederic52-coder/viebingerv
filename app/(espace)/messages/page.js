@@ -17,7 +17,7 @@ export default async function MessagesPage({ searchParams }) {
   const params = await searchParams;
   const { success, error } = noticeFromSearchParams(params);
   const db = getDb();
-  const conversations = db
+  const conversations = await db
     .prepare(
       `SELECT c.*,
         (SELECT body FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_body,

@@ -12,7 +12,7 @@ export const metadata = { title: "Emploi du temps" };
 
 export default async function SchedulePage() {
   const user = await requireReferee();
-  const designations = upcomingDesignations(user.id, 80);
+  const designations = await upcomingDesignations(user.id, 80);
   const confirmed = designations.filter((item) => item.status === "confirmed");
   const pending = designations.filter((item) => item.status === "pending");
 

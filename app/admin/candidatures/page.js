@@ -28,7 +28,7 @@ export default async function AdminApplicationsPage({ searchParams }) {
   const status = FILTERS.some((item) => item.key === params.statut)
     ? params.statut
     : "";
-  const applications = listAdminApplications(status || null);
+  const applications = await listAdminApplications(status || null);
   const reviewable = can(user, "applications:review");
 
   return (

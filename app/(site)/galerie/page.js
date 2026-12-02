@@ -4,8 +4,8 @@ import { listPublishedGallery } from "@/lib/public-data";
 
 export const metadata = { title: "Galerie" };
 
-export default function GalleryPage() {
-  const items = listPublishedGallery();
+export default async function GalleryPage() {
+  const items = await listPublishedGallery();
   return (
     <>
       <PageIntro

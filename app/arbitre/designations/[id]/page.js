@@ -19,7 +19,7 @@ export default async function DesignationDetailPage({ params, searchParams }) {
   const { id } = await params;
   const query = await searchParams;
   const { success, error } = noticeFromSearchParams(query);
-  const designation = getRefereeDesignation(id, user.id);
+  const designation = await getRefereeDesignation(id, user.id);
   if (!designation) notFound();
 
   const hours = hoursUntil(designation.kickoff_at);

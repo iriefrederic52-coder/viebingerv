@@ -16,7 +16,7 @@ import {
   text,
 } from "@/lib/validation";
 
-function designationWithMatch(id, refereeId) {
+async function designationWithMatch(id, refereeId) {
   return getDb()
     .prepare(
       `SELECT d.*, m.competition, m.home_team, m.away_team, m.venue,
@@ -41,7 +41,7 @@ export async function respondDesignationAction(formData) {
       ["confirm", "unavailable", "urgent"],
       "La réponse",
     );
-    const designation = designationWithMatch(designationId, user.id);
+    const designation = await designationWithMatch(designationId, user.id);
     if (!designation) throw new ActionError("Cette désignation est introuvable.");
     if (designation.match_status !== "published") {
       throw new ActionError("Cette désignation n’est pas encore publiée.");
@@ -58,12 +58,12 @@ export async function respondDesignationAction(formData) {
     const db = getDb();
 
     if (response === "confirm") {
-      db.prepare(
+      await db.prepare(
         `UPDATE designations
          SET status = 'confirmed', responded_at = ?, updated_at = ?
          WHERE id = ? AND referee_id = ?`,
       ).run(now, now, designationId, user.id);
-      logAudit({
+      await logAudit({
         actorId: user.id,
         action: "designation.confirm",
         objectType: "designation",
@@ -90,21 +90,21 @@ export async function respondDesignationAction(formData) {
     }
 
     const type = response === "urgent" ? "urgent" : "ordinary";
-    db.prepare(
+    await db.prepare(
       `UPDATE designations
        SET status = 'unavailable', responded_at = ?, unavailable_reason = ?,
            unavailable_type = ?, updated_at = ?
        WHERE id = ? AND referee_id = ?`,
     ).run(now, reason, type, now, designationId, user.id);
 
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: type === "urgent" ? "designation.urgent_unavailable" : "designation.unavailable",
       objectType: "designation",
       objectId: designationId,
       details: { reason },
     });
-    notifyAdmins({
+    await notifyAdmins({
       adminRoles: ["designations", "super_admin"],
       type: "designation",
       title: type === "urgent" ? "Urgence signalée" : "Indisponibilité signalée",
@@ -137,14 +137,14 @@ export async function saveAvailabilityAction(formData) {
     });
     const db = getDb();
     const now = nowIso();
-    db.prepare(
+    await db.prepare(
       `INSERT INTO referee_availability
        (id, referee_id, day, status, note, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(referee_id, day) DO UPDATE SET
          status = excluded.status, note = excluded.note, updated_at = excluded.updated_at`,
     ).run(newId(), user.id, day, status, note, now, now);
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "availability.save",
       objectType: "referee_availability",
@@ -165,7 +165,7 @@ export async function deleteAvailabilityAction(formData) {
       max: 80,
       label: "La disponibilité",
     });
-    const row = getDb()
+    const row = await getDb()
       .prepare("SELECT * FROM referee_availability WHERE id = ? AND referee_id = ?")
       .get(id, user.id);
     if (!row) throw new ActionError("Cette disponibilité est introuvable.");
@@ -174,10 +174,10 @@ export async function deleteAvailabilityAction(formData) {
         "Cette date est close depuis J-7 et ne peut plus être supprimée.",
       );
     }
-    getDb()
+    await getDb()
       .prepare("DELETE FROM referee_availability WHERE id = ? AND referee_id = ?")
       .run(id, user.id);
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "availability.delete",
       objectType: "referee_availability",
@@ -195,7 +195,7 @@ export async function submitScoreAction(formData) {
       max: 80,
       label: "La désignation",
     });
-    const designation = designationWithMatch(designationId, user.id);
+    const designation = await designationWithMatch(designationId, user.id);
     if (!designation) throw new ActionError("Cette désignation est introuvable.");
     if (designation.referee_role !== "central") {
       throw new ActionError(
@@ -217,7 +217,7 @@ export async function submitScoreAction(formData) {
       label: "Les observations",
     });
     const db = getDb();
-    const existing = db
+    const existing = await db
       .prepare("SELECT * FROM scores WHERE designation_id = ?")
       .get(designationId);
     if (existing?.status === "approved") {
@@ -225,27 +225,27 @@ export async function submitScoreAction(formData) {
     }
     const now = nowIso();
     if (existing) {
-      db.prepare(
+      await db.prepare(
         `UPDATE scores
          SET home_score = ?, away_score = ?, notes = ?, status = 'pending',
              submitted_at = ?, reviewed_by = NULL, reviewed_at = NULL, review_note = NULL
          WHERE designation_id = ?`,
       ).run(homeScore, awayScore, notes, now, designationId);
     } else {
-      db.prepare(
+      await db.prepare(
         `INSERT INTO scores
          (id, designation_id, referee_id, home_score, away_score, notes, status, submitted_at)
          VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`,
       ).run(newId(), designationId, user.id, homeScore, awayScore, notes, now);
     }
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "score.submit",
       objectType: "designation",
       objectId: designationId,
       details: { homeScore, awayScore },
     });
-    notifyAdmins({
+    await notifyAdmins({
       adminRoles: ["designations", "super_admin"],
       type: "score",
       title: "Score à valider",
@@ -270,12 +270,12 @@ export async function updateRefereeProfileAction(formData) {
       label: "Le nom",
     });
     const phone = validatePhone(formData.get("phone"));
-    getDb()
+    await getDb()
       .prepare(
         "UPDATE users SET first_name = ?, last_name = ?, phone = ?, updated_at = ? WHERE id = ?",
       )
       .run(firstName, lastName, phone, nowIso(), user.id);
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "profile.update",
       objectType: "user",

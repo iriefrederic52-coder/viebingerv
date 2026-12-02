@@ -24,7 +24,7 @@ export default async function AdminMessagesPage({ searchParams }) {
   const categories = ["general", "candidate", "referee"].filter((category) =>
     canAccessConversation(user, category),
   );
-  const conversations = listAdminConversations(categories);
+  const conversations = await listAdminConversations(categories);
 
   return (
     <>

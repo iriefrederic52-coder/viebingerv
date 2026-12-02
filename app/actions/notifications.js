@@ -14,7 +14,7 @@ export async function markNotificationAction(formData) {
       max: 80,
       label: "La notification",
     });
-    markNotificationRead(user.id, id);
+    await markNotificationRead(user.id, id);
     return "Notification marquée comme lue.";
   });
 }
@@ -22,8 +22,8 @@ export async function markNotificationAction(formData) {
 export async function markAllNotificationsAction(formData) {
   return runAction(formData, "/notifications", async () => {
     const user = await requireUser();
-    markAllNotificationsRead(user.id);
-    getDb()
+    await markAllNotificationsRead(user.id);
+    await getDb()
       .prepare("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL")
       .run(nowIso(), user.id);
     return "Toutes vos notifications ont été marquées comme lues.";

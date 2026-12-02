@@ -41,23 +41,23 @@ export async function startConversationAction(formData) {
     const conversationId = newId();
     const now = nowIso();
     const category = categoryForUser(user);
-    db.prepare(
+    await db.prepare(
       `INSERT INTO conversations (id, user_id, category, subject, status, created_at, updated_at)
        VALUES (?, ?, ?, ?, 'open', ?, ?)`,
     ).run(conversationId, user.id, category, subject, now, now);
-    db.prepare(
+    await db.prepare(
       `INSERT INTO messages
        (id, conversation_id, sender_id, body, created_at, read_by_user_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
     ).run(newId(), conversationId, user.id, body, now, now);
-    notifyAdmins({
+    await notifyAdmins({
       adminRoles: CATEGORY_ROLES[category],
       type: "message",
       title: "Nouvelle conversation",
       body: `${user.first_name} ${user.last_name} a ouvert une conversation : « ${subject} ».`,
       link: `/admin/messages/${conversationId}`,
     });
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "conversation.create",
       objectType: "conversation",
@@ -81,7 +81,7 @@ export async function replyMessageAction(formData) {
       label: "Le message",
     });
     const db = getDb();
-    const conversation = db
+    const conversation = await db
       .prepare("SELECT * FROM conversations WHERE id = ?")
       .get(conversationId);
     if (!conversation) throw new ActionError("Cette conversation n’existe pas.");
@@ -96,17 +96,17 @@ export async function replyMessageAction(formData) {
     }
 
     const now = nowIso();
-    db.prepare(
+    await db.prepare(
       `INSERT INTO messages (id, conversation_id, sender_id, body, created_at)
        VALUES (?, ?, ?, ?, ?)`,
     ).run(newId(), conversationId, user.id, body, now);
-    db.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").run(now, conversationId);
+    await db.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").run(now, conversationId);
 
     if (isOwner) {
-      db.prepare(
+      await db.prepare(
         "UPDATE messages SET read_by_user_at = ? WHERE conversation_id = ? AND read_by_user_at IS NULL AND sender_id = ?",
       ).run(now, conversationId, user.id);
-      notifyAdmins({
+      await notifyAdmins({
         adminRoles: CATEGORY_ROLES[conversation.category],
         type: "message",
         title: "Nouveau message",
@@ -114,17 +114,17 @@ export async function replyMessageAction(formData) {
         link: `/admin/messages/${conversationId}`,
       });
     } else {
-      db.prepare(
+      await db.prepare(
         "UPDATE messages SET read_by_admin_at = ? WHERE conversation_id = ? AND read_by_admin_at IS NULL AND sender_id = ?",
       ).run(now, conversationId, user.id);
-      notifyUser({
+      await notifyUser({
         userId: conversation.user_id,
         type: "message",
         title: "Réponse de la CRA",
         body: `Un administrateur a répondu à votre conversation « ${conversation.subject} ».`,
         link: `/messages/${conversationId}`,
       });
-      logAudit({
+      await logAudit({
         actorId: user.id,
         action: "conversation.reply",
         objectType: "conversation",
@@ -145,24 +145,24 @@ export async function closeConversationAction(formData) {
       label: "La conversation",
     });
     const db = getDb();
-    const conversation = db
+    const conversation = await db
       .prepare("SELECT * FROM conversations WHERE id = ?")
       .get(conversationId);
     if (!conversation || !canAccessConversation(user, conversation.category)) {
       throw new ActionError("Vous n’avez pas accès à cette conversation.");
     }
-    db.prepare("UPDATE conversations SET status = 'closed', updated_at = ? WHERE id = ?").run(
+    await db.prepare("UPDATE conversations SET status = 'closed', updated_at = ? WHERE id = ?").run(
       nowIso(),
       conversationId,
     );
-    notifyUser({
+    await notifyUser({
       userId: conversation.user_id,
       type: "message",
       title: "Conversation close",
       body: `La conversation « ${conversation.subject} » a été close par la CRA.`,
       link: `/messages/${conversationId}`,
     });
-    logAudit({
+    await logAudit({
       actorId: user.id,
       action: "conversation.close",
       objectType: "conversation",

@@ -34,7 +34,7 @@ async function run(request) {
   }
 
   try {
-    const result = createReminders();
+    const result = await createReminders();
     return Response.json({
       ok: true,
       inspected: result.inspected,

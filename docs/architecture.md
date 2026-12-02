@@ -11,28 +11,31 @@ métier et les points d’extension.
 Navigateur (PWA)
    │  HTML / Server Actions
    ▼
-Next.js 16 — App Router
+Next.js 16 — App Router (Vercel)
    ├── Site public            app/(site)
    ├── Espaces authentifiés   app/(espace), app/arbitre, app/candidat
    ├── Administration         app/admin
    ├── Server Actions         app/actions/*
    └── API                    app/api/documents/[id], app/api/tasks/reminders
    │
-   ├── node:sqlite ────────── data/cra.sqlite
-   └── système de fichiers ── data/uploads/{public,private}
+   ├── pg (pooler 6543) ───── PostgreSQL Supabase
+   └── REST Storage ───────── bucket privé « documents » (public/ et private/)
 ```
 
-Aucun service hébergé n’est requis. L’application est volontairement autonome pour rester
-déployable dans un contexte aux moyens limités.
+L’application n’a besoin que d’un projet Supabase (base + stockage) et d’un hébergeur Node
+compatible avec Next.js (Vercel par défaut).
 
-### Pourquoi Next.js + SQLite
+### Pourquoi Next.js + PostgreSQL Supabase
 
 - Un seul déploiement Node pour le rendu, les actions serveur et l’API.
-- SQLite (`node:sqlite`) ne demande aucun serveur de base ni dépendance native externe.
-- Le schéma est lisible et versionnable dans `lib/db.js`.
-- Limite assumée : une seule instance applicative et un disque persistant. Pour monter en
-  charge, remplacer la couche `lib/db.js` par un client PostgreSQL et déplacer les fichiers
-  vers un stockage objet.
+- PostgreSQL gère plusieurs instances applicatives sans disque partagé, ce que Vercel exige.
+- Le schéma est lisible et versionnable dans `db/schema.sql`.
+- Supabase Storage remplace le système de fichiers, non persistant sur Vercel.
+- La couche `lib/db.js` conserve volontairement la forme `db.prepare(...).get/all/run`
+  (désormais asynchrone) pour limiter les changements dans le code métier.
+- `SUPABASE_SERVICE_ROLE_KEY` reste strictement côté serveur ; le navigateur n’y accède
+  jamais. Les policies RLS de Supabase sont refusées par défaut : l’application contrôle
+  elle-même chaque accès.
 
 ---
 
@@ -180,9 +183,14 @@ Tant que ces adaptateurs n’existent pas, **aucun envoi externe n’est simulé
 
 ## 8. Fichiers et documents
 
-- `lib/uploads.js` vérifie la signature binaire (PDF, JPEG, PNG) et la taille (5 Mo).
-- Les pièces de candidature et de messagerie sont **privées**, stockées hors de `public/`.
-- Les images de publication sont **publiques** et servies par `/api/documents/[id]`.
+- `lib/uploads.js` vérifie la signature binaire (PDF, JPEG, PNG) et la taille (**4 Mo**,
+  pour rester sous la limite de corps de requête de Vercel de 4,5 Mo).
+- En production, les objets sont écrits dans le bucket privé Supabase `documents`, sous
+  `private/` ou `public/` ; en développement sans Supabase, un stockage local de secours
+  (`data/uploads/`) est utilisé.
+- Les pièces de candidature et de messagerie sont **privées**.
+- Les images de publication sont **publiques** au sens métier (visibles par tous) mais
+  restent servies par `/api/documents/[id]`, jamais par un bucket public.
 - L’API applique :
   - document public → accessible à tous ;
   - document privé → propriétaire, ou administrateur avec la permission du domaine ;
@@ -233,10 +241,12 @@ app/
   api/tasks/         tâche de rappels protégée par secret
 components/          interface réutilisable
 lib/                 accès données, permissions, validation, dates, notifications
+db/schema.sql        schéma PostgreSQL idempotent
 scripts/             migration, création d’admin, rappels
 tests/               tests unitaires Node
 eslint.config.mjs    configuration ESLint
-data/                base SQLite et fichiers (non versionnés)
+vercel.json          planification du cron de rappels
+data/uploads/        stockage local de secours (développement, non versionné)
 public/              logo, icônes, manifeste, service worker
 ```
 

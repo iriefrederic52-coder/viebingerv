@@ -5,14 +5,14 @@ import { getPublishedNewsBySlug } from "@/lib/public-data";
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
-  const article = getPublishedNewsBySlug(slug);
+  const article = await getPublishedNewsBySlug(slug);
   if (!article) return { title: "Actualité introuvable" };
   return { title: article.title, description: article.excerpt };
 }
 
 export default async function NewsDetailPage({ params }) {
   const { slug } = await params;
-  const article = getPublishedNewsBySlug(slug);
+  const article = await getPublishedNewsBySlug(slug);
   if (!article) notFound();
 
   return (

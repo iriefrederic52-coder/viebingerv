@@ -27,7 +27,7 @@ export default async function AdminContactPage({ searchParams }) {
   const status = FILTERS.some((item) => item.key === params.statut)
     ? params.statut
     : "";
-  const messages = listAdminContacts(status || null);
+  const messages = await listAdminContacts(status || null);
   const writable = can(user, "contact:write");
 
   return (

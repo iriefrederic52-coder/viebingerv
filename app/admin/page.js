@@ -19,9 +19,9 @@ export default async function AdminDashboard({ searchParams }) {
   const user = await requireAdmin();
   const params = await searchParams;
   const { success, error } = noticeFromSearchParams(params);
-  const stats = adminStats();
-  const applications = listAdminApplications("pending").slice(0, 4);
-  const scores = listAdminScores("pending").slice(0, 4);
+  const stats = await adminStats();
+  const applications = (await listAdminApplications("pending")).slice(0, 4);
+  const scores = (await listAdminScores("pending")).slice(0, 4);
 
   const cards = [
     {

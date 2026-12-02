@@ -59,8 +59,8 @@ export async function registerAction(formData) {
     }
 
     const db = getDb();
-    const existing = db
-      .prepare("SELECT id FROM users WHERE email = ? COLLATE NOCASE")
+    const existing = await db
+      .prepare("SELECT id FROM users WHERE lower(email) = lower(?)")
       .get(email);
     if (existing) {
       throw new ActionError(
@@ -72,7 +72,7 @@ export async function registerAction(formData) {
     const role = accountType === "referee" ? "referee" : "candidate";
     const membershipStatus = role === "referee" ? "pending" : "active";
     const now = nowIso();
-    db.prepare(
+    await db.prepare(
       `INSERT INTO users
        (id, email, password_hash, first_name, last_name, phone, role,
         membership_status, created_at, updated_at)
@@ -90,7 +90,7 @@ export async function registerAction(formData) {
       now,
     );
 
-    logAudit({
+    await logAudit({
       actorId: id,
       action: "account.create",
       objectType: "user",
@@ -98,7 +98,7 @@ export async function registerAction(formData) {
       details: { role },
     });
     if (role === "referee") {
-      notifyAdmins({
+      await notifyAdmins({
         adminRoles: ["members", "super_admin"],
         type: "account",
         title: "Nouveau compte arbitre à valider",
@@ -106,7 +106,7 @@ export async function registerAction(formData) {
         link: `/admin/membres?focus=${id}`,
       });
     } else {
-      notifyAdmins({
+      await notifyAdmins({
         adminRoles: ["members", "super_admin"],
         type: "account",
         title: "Nouveau candidat inscrit",
@@ -129,7 +129,7 @@ export async function loginAction(formData) {
     });
     const db = getDb();
     const cutoff = new Date(Date.now() - 15 * 60000).toISOString();
-    const failures = db
+    const failures = await db
       .prepare(
         "SELECT COUNT(*) AS count FROM login_attempts WHERE email = ? AND success = 0 AND created_at > ?",
       )
@@ -141,9 +141,11 @@ export async function loginAction(formData) {
     }
 
     const result = await authenticate(email, password);
-    db.prepare(
-      "INSERT INTO login_attempts (email, success, created_at) VALUES (?, ?, ?)",
-    ).run(email, result?.user ? 1 : 0, nowIso());
+    await db
+      .prepare(
+        "INSERT INTO login_attempts (email, success, created_at) VALUES (?, ?, ?)",
+      )
+      .run(email, result?.user ? 1 : 0, nowIso());
 
     if (result?.suspended) {
       throw new ActionError(
@@ -161,7 +163,7 @@ export async function loginAction(formData) {
 export async function logoutAction(formData) {
   return runAction(formData, "/", async (session) => {
     if (session) {
-      logAudit({
+      await logAudit({
         actorId: session.user.id,
         action: "account.logout",
         objectType: "user",
@@ -186,24 +188,24 @@ export async function changePasswordAction(formData) {
       throw new ActionError("Les deux nouveaux mots de passe ne correspondent pas.");
     }
     const db = getDb();
-    const row = db
+    const row = await db
       .prepare("SELECT password_hash FROM users WHERE id = ?")
       .get(session.user.id);
     if (!row || !verifyPassword(current, row.password_hash)) {
       throw new ActionError("Le mot de passe actuel est incorrect.");
     }
     const csrf = randomToken(24);
-    db.prepare("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?").run(
+    await db.prepare("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?").run(
       hashPassword(next),
       nowIso(),
       session.user.id,
     );
-    db.prepare("UPDATE sessions SET csrf_token = ? WHERE id = ?").run(csrf, session.sessionId);
-    db.prepare("DELETE FROM sessions WHERE user_id = ? AND id <> ?").run(
+    await db.prepare("UPDATE sessions SET csrf_token = ? WHERE id = ?").run(csrf, session.sessionId);
+    await db.prepare("DELETE FROM sessions WHERE user_id = ? AND id <> ?").run(
       session.user.id,
       session.sessionId,
     );
-    logAudit({
+    await logAudit({
       actorId: session.user.id,
       action: "account.password_change",
       objectType: "user",

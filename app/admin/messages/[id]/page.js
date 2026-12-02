@@ -24,12 +24,12 @@ export default async function AdminConversationPage({ params, searchParams }) {
   const { id } = await params;
   const query = await searchParams;
   const { success, error } = noticeFromSearchParams(query);
-  const data = getAdminConversation(id);
+  const data = await getAdminConversation(id);
   if (!data) notFound();
   const { conversation, messages } = data;
   if (!canAccessConversation(user, conversation.category)) notFound();
 
-  getDb()
+  await getDb()
     .prepare(
       "UPDATE messages SET read_by_admin_at = ? WHERE conversation_id = ? AND sender_id <> ? AND read_by_admin_at IS NULL",
     )

@@ -58,8 +58,8 @@ const steps = [
 ];
 
 export default async function HomePage() {
-  const news = listPublishedNews(3);
-  const events = listPublishedEvents({ limit: 3 });
+  const news = await listPublishedNews(3);
+  const events = await listPublishedEvents({ limit: 3 });
 
   return (
     <>

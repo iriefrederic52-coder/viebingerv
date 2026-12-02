@@ -46,7 +46,7 @@ export default async function AdminMembersPage({ searchParams }) {
     ? params.statut
     : "";
   const search = typeof params.q === "string" ? params.q.slice(0, 80) : "";
-  const members = listMembers({ role: role || null, status: status || null, search: search || null });
+  const members = await listMembers({ role: role || null, status: status || null, search: search || null });
   const writable = can(user, "members:write");
   const isSuperAdmin = user.admin_role === "super_admin";
 

@@ -27,7 +27,7 @@ export async function contactAction(formData) {
       label: "Le message",
     });
     const id = newId();
-    getDb()
+    await getDb()
       .prepare(
         `INSERT INTO contact_messages
          (id, name, email, phone, subject, message, status, created_at)
@@ -35,14 +35,14 @@ export async function contactAction(formData) {
       )
       .run(id, name, email, phone, subject, message, nowIso());
 
-    logAudit({
+    await logAudit({
       actorId: null,
       action: "contact.received",
       objectType: "contact_message",
       objectId: id,
       details: { subject },
     });
-    notifyAdmins({
+    await notifyAdmins({
       adminRoles: ["communication", "super_admin"],
       type: "message",
       title: "Nouveau message de contact",

@@ -21,15 +21,15 @@ export default async function ConversationPage({ params, searchParams }) {
   const query = await searchParams;
   const { success, error } = noticeFromSearchParams(query);
   const db = getDb();
-  const conversation = db
+  const conversation = await db
     .prepare("SELECT * FROM conversations WHERE id = ? AND user_id = ?")
     .get(id, user.id);
   if (!conversation) notFound();
 
-  db.prepare(
+  await db.prepare(
     "UPDATE messages SET read_by_user_at = ? WHERE conversation_id = ? AND sender_id <> ? AND read_by_user_at IS NULL",
   ).run(nowIso(), id, user.id);
-  const messages = db
+  const messages = await db
     .prepare(
       `SELECT m.*, u.first_name, u.last_name, u.role
        FROM messages m JOIN users u ON u.id = m.sender_id
