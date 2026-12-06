@@ -140,15 +140,22 @@ L’option `--force` réinitialise le mot de passe et le rôle d’un compte exi
 
 ### Déploiement sur Vercel
 
-1. Importer le dépôt dans Vercel (framework détecté : Next.js).
-2. Ajouter dans **Settings > Environment Variables** : `SUPABASE_DB_URL`,
-   `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`
-   et `CRON_SECRET`.
-3. Déployer, puis exécuter **une seule fois** `npm run db:migrate` et
+1. Importer le dépôt dans Vercel (framework détecté : Next.js, Node.js `24.x`).
+2. Choisir la région des fonctions **Dublin (`dub1`)**, la plus proche de la base
+   Supabase (`eu-west-1`). La région se règle dans `vercel.json` (`regions`) ou
+   dans **Settings > Functions**.
+3. Ajouter dans **Settings > Environment Variables** (Production **et** Preview) :
+   `SUPABASE_DB_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+   `SUPABASE_STORAGE_BUCKET` et `CRON_SECRET`. Ces variables sont nécessaires à
+   l’exécution ; le build, lui, ne dépend pas de la base.
+4. Déployer, puis exécuter **une seule fois** `npm run db:migrate` et
    `npm run admin:create` depuis un poste local avec les variables Supabase
    (ou via un job ponctuel).
-4. Planifier les rappels J-3 : Vercel Cron appelle
-   `POST /api/tasks/reminders` avec `Authorization: Bearer $CRON_SECRET`.
+5. Vérifier que le cron quotidien `/api/tasks/reminders` renvoie 200 dans
+   **Observability > Schedules** ; sans `CRON_SECRET`, la route répond 503.
+   Sur l’offre Hobby, le cron peut être déclenché à tout moment dans l’heure
+   indiquée et ne s’exécute que sur le déploiement de production.
+6. Facultatif : `PG_POOL_MAX=2` limite les connexions par instance de fonction.
 
 Le service worker ne met jamais en cache les réponses `/api/` ni les pages
 authentifiées. Le stockage des fichiers passe par Supabase Storage.

@@ -12,7 +12,9 @@
     "test": "node --test \"tests/*.test.js\"",
     "db:migrate": "node scripts/migrate.js",
     "admin:create": "node scripts/create-admin.js",
-    "reminders": "node scripts/run-reminders.js"
+    "reminders": "node scripts/run-reminders.js",
+    "demo:seed": "node scripts/seed-demo.js",
+    "demo:clean": "node scripts/seed-demo.js --clean"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.0",
@@ -23,7 +25,7 @@
     "react-dom": "19.3.1"
   },
   "engines": {
-    "node": ">=22.5"
+    "node": "24.x"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

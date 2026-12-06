@@ -10,5 +10,6 @@ data/uploads/*
 .env
 .env.local
 .env.*.local
+supabase/.temp/
 *.log
 .DS_Store
